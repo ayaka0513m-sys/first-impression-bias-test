@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <title>第一印象バイアス診断（詳しい改善案付き・20問）</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{--bg:#f7fafc;--card:#fff;--muted:#6b7280;--accent:#2563eb}
+    body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial;background:var(--bg);color:#0f172a;margin:0;padding:20px}
+    .wrap{max-width:920px;margin:16px auto;padding:20px}
+    h1{font-size:20px;margin:0 0 8px}
+    p.lead{color:var(--muted);margin-top:0}
+    .card{background:var(--card);border:1px solid #e6edf3;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(2,6,23,0.04)}
+    .question{display:flex;flex-direction:column;gap:8px}
+    .choices{display:flex;gap:6px}
+    .choice{flex:1;padding:8px;border-radius:8px;border:1px solid transparent;text-align:center;cursor:pointer;background:#f8fafc}
+    .choice.selected{background:#eff6ff;border-color:#bfdbfe}
+    .controls{display:flex;gap:8px;align-items:center;margin-top:10px}
+    .btn{padding:8px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer}
+    .btn.primary{background:var(--accent);color:#fff;border:none}
+    .muted{color:var(--muted);font-size:13px}
+    .result-grid{display:grid;grid-template-columns:1fr;gap:10px}
+    @media(min-width:800px){ .result-grid{grid-template-columns:1fr 320px} }
+    .bias-list{max-height:260px;overflow:auto;padding:8px;border-radius:8px;background:#fbfdff;border:1px solid #eef2ff}
+    .score-bar{height:10px;background:#e6eefc;border-radius:999px;overflow:hidden}
+    .score-fill{height:100%;background:linear-gradient(90deg,#60a5fa,#2563eb);border-radius:999px}
+    details{margin-top:8px}
+    pre{background:#0b1220;color:#e6eefc;padding:10px;border-radius:8px;overflow:auto}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>第一印象バイアス診断（詳しい改善案付き・20問）</h1>
+    <p class="lead">各設問に 1（まったく当てはまらない）〜5（よく当てはまる）で回答してください。<br>
+    結果では主要バイアスごとのスコア、顕著な傾向、そして実践的な改善プランを提示します。</p>
+
+    <div id="questions"></div>
+
+    <div class="controls card">
+      <button id="resetBtn" class="btn">リセット</button>
+      <button id="diagnoseBtn" class="btn primary">診断する</button>
+      <button id="downloadBtn" class="btn" style="margin-left:auto">結果をJSONで保存</button>
+    </div>
+
+    <div id="loading" class="muted" style="display:none;margin-top:10px">解析中…</div>
+
+    <div id="result" style="margin-top:14px"></div>
+
+    <details class="card">
+      <summary><strong>この診断について（読むと役立つ）</strong></summary>
+      <div style="margin-top:8px" class="muted">
+        本ツールは簡易診断です。結果の解釈や深刻な判断（採用、昇進など）には専門家の相談を併用してください。バイアス名や改善法は認知心理学に基づく一般的手法を参考にしています。
+      </div>
+    </details>
+  </div>
+
+<script>
+// --- Questions (20) with mapping to bias categories ---
+// Each question maps to one or more bias keys.
+const questions = [
+  { text: "Q1. 外見（服装・容姿）でその人の能力を判断してしまう。", bias: ["appearance","halo"] },
+  { text: "Q2. 初めて会ったときの印象が、その後も長く残る。", bias: ["primacy","confirmation"] },
+  { text: "Q3. 1つの行動でその人全体を評価してしまうことがある。", bias: ["overgeneralization","negativity"] },
+  { text: "Q4. 無表情だと『感情がない/冷たい』と決めつけることがある。", bias: ["emotion_labeling"] },
+  { text: "Q5. 相手の肩書きや学歴で能力を推測してしまう。", bias: ["status","stereotype"] },
+  { text: "Q6. 自分と似ている人を無意識に好意的に評価する。", bias: ["similarity","ingroup"] },
+  { text: "Q7. 1回のミスで全体を低く評価しがちだ。", bias: ["negativity","hindsight"] },
+  { text: "Q8. 年齢や性別で性格や能力を決めつけることがある。", bias: ["age","gender","stereotype"] },
+  { text: "Q9. 言葉が短い/ぶっきらぼうだとネガティブに受け取る。", bias: ["communication","negativity"] },
+  { text: "Q10. 見た目が魅力的だと良い性格だと推測しやすい。", bias: ["appearance","halo"] },
+  { text: "Q11. 相手の出身地・経歴で先入観を持つことがある。", bias: ["socioeconomic","stereotype"] },
+  { text: "Q12. 何度も会う人を無意識に好意的に感じる（単純接触効果）。", bias: ["mere_exposure","ingroup"] },
+  { text: "Q13. ネガティブな情報は特に強く印象に残る。", bias: ["negativity"] },
+  { text: "Q14. 断定的な言葉（絶対・必ず）が出やすい。", bias: ["absolutist","confirmation"] },
+  { text: "Q15. 感情に流されて評価が変わることがある。", bias: ["affect","emotion_labeling"] },
+  { text: "Q16. 初回情報（最初の一言）の重みが大きいと感じる。", bias: ["primacy","anchoring"] },
+  { text: "Q17. 相手の小さな共通点を何かと重視してしまう。", bias: ["similarity","anchoring"] },
+  { text: "Q18. 他人の失敗をその人の性格だと決めつける傾向がある。", bias: ["fundamental_attribution","overgeneralization"] },
+  { text: "Q19. 評価を急いで結論づけることが多い（即断）。", bias: ["speeded_decision","anchoring"] },
+  { text: "Q20. 相手の好意・敵意のサインを過剰に読み取ってしまう。", bias: ["projection","affect"] }
+];
+
+// bias categories and friendly names + detailed improvement suggestions
+const biasInfo = {
+  appearance: { name: "外見バイアス（見た目での判断）", advice: [
+    "観察→解釈→評価を分離する練習：まず事実（服装/表情/態度）だけを書き出す。",
+    "理由を3つ想像する：外見に対する判断の代替説明（体調・慌ただしさ・服の好み）を考える。",
+    "意図的に『外見を無視する』ワーク：初対面の時、3分間は外見に関する評価を書かない。"
+  ]},
+  halo: { name: "ハロー効果", advice: [
+    "好ましい特徴があると他の能力も過大評価しがち。評価を分解（複数の観点で採点）して偏りを防ぐ。",
+    "チェックリスト方式で評価項目ごとに点数をつける習慣をつける。"
+  ]},
+  primacy: { name: "初頭効果（最初の印象の重視）", advice: [
+    "最初の印象をメモして、24時間後に再評価する“保留→再評価”ワークを行う。",
+    "初回情報の重みを減らすため、後続情報を意識的に収集する。"
+  ]},
+  confirmation: { name: "確証バイアス", advice: [
+    "自分の直感に反する証拠を必ず1つ探すルールを設ける（反証検索法）。",
+    "疑問を持つ習慣：最初の仮説を紙に書き、反例を列挙する。"
+  ]},
+  overgeneralization: { name: "過度の一般化", advice: [
+    "個別の事象を全体に拡張しない訓練。1つの行動→複数の可能性を列挙する。",
+    "『例外を探す』課題：観察から2つの反例を探してみる。"
+  ]},
+  negativity: { name: "ネガティビティバイアス", advice: [
+    "ネガティブ情報は重視されやすいので、ポジティブな情報も意図的に探す癖をつける。",
+    "ネガティブ情報を見たときに『それが本当に代表例か？』と自問する。"
+  ]},
+  emotion_labeling: { name: "感情ラベリング（感情の決めつけ）", advice: [
+    "表情から性格を決めつけない。『表情はその瞬間の状態』という仮説を持つ。",
+    "状況仮説ワーク：表情の理由を3つ想像してから評価する。"
+  ]},
+  status: { name: "ステータス判定バイアス（肩書き・学歴）", advice: [
+    "肩書きでの即断を避ける。業績や具体的行動を基に評価するテンプレートを作る。",
+    "匿名評価法を試す（名前や肩書きを伏せて評価する）。"
+  ]},
+  stereotype: { name: "ステレオタイプ（属性による推測）", advice: [
+    "カテゴリー化の自覚：自分がどんなステレオタイプを持っているか列挙する。",
+    "属性と行動を切り離して観察する訓練を行う。"
+  ]},
+  similarity: { name: "類似性バイアス（自分基準）", advice: [
+    "類似点による過大評価を避けるため、評価基準を事前に定める。",
+    "多様性を意図的に評価項目に組み込む。"
+  ]},
+  ingroup: { name: "内集団バイアス", advice: [
+    "自分と『同じ』グループに対する甘さに注意。標準化された評価表を用いる。"
+  ]},
+  socioeconomic: { name: "社会経済バイアス（出身・経歴）", advice: [
+    "経歴情報を評価に使う際は、具体的成果に紐づける。",
+    "経歴を一旦読み飛ばして行動だけで評価する演習を行う。"
+  ]},
+  mere_exposure: { name: "単純接触効果", advice: [
+    "接触回数で好意が変わることを認識し、頻度に惑わされないようにする。"
+  ]},
+  communication: { name: "コミュニケーション解釈バイアス", advice: [
+    "話し方や言葉遣いで人の性格を決めつけない。内容に注目する習慣をつける。",
+    "まず要点をまとめてから印象を判断する。"
+  ]},
+  age: { name: "年齢バイアス", advice: [
+    "年齢による一般化を避け、具体的なスキルや経験で判断する。"
+  ]},
+  gender: { name: "性別バイアス", advice: [
+    "性別に基づく期待や役割で判断しないように意識する。"
+  ]},
+  projection: { name: "投影（相手に自分を投影する）", advice: [
+    "自分の感情を相手に投影していないか確認する。質問で確かめる癖をつける。"
+  ]},
+  affect: { name: "感情的影響（情動）", advice: [
+    "自分の感情状態が評価に影響していないかセルフチェック（簡単なスケール）を行う。"
+  ]},
+  anchoring: { name: "アンカリング（最初の情報に引っ張られる）", advice: [
+    "初期提示値の影響を減らすため、最初に結論を書かないルールを導入する。"
+  ]},
+  speeded_decision: { name: "即断バイアス（速い判断）", advice: [
+    "判断を『即断しない（5分ルール）』：重要な評価は最低5分考える、もしくは他者の意見を1つ求める。"
+  ]}
+};
+
+// initialize answers
+let answers = Array(20).fill(null);
+
+const qContainer = document.getElementById('questions');
+const resultEl = document.getElementById('result');
+const loadingEl = document.getElementById('loading');
+
+function renderQuestions(){
+  qContainer.innerHTML = '';
+  questions.forEach((qObj, idx) => {
+    const card = document.createElement('div');
+    card.className = 'card question';
+    const p = document.createElement('p');
+    p.innerHTML = `<strong>${qObj.text}</strong>`;
+    card.appendChild(p);
+    const choices = document.createElement('div');
+    choices.className = 'choices';
+    for(let n=1;n<=5;n++){
+      const btn = document.createElement('div');
+      btn.className = 'choice' + (answers[idx]===n ? ' selected' : '');
+      btn.textContent = n;
+      btn.onclick = ()=>{ answers[idx]=n; renderQuestions(); };
+      choices.appendChild(btn);
+    }
+    card.appendChild(choices);
+    qContainer.appendChild(card);
+  });
+}
+
+function calcBiasScores(ans){
+  // biasScores: accumulate values for each bias key
+  const biasScoresRaw = {};
+  questions.forEach((qObj, i) => {
+    const val = Number(ans[i] || 3); // treat unanswered as neutral for calc
+    qObj.bias.forEach(bk => {
+      biasScoresRaw[bk] = (biasScoresRaw[bk] || 0) + val;
+    });
+  });
+  // normalize to 0-100 scale: each bias may have different max = count*5
+  const biasScores = {};
+  Object.keys(biasScoresRaw).forEach(k => {
+    // compute max possible for that bias by counting occurrences
+    let count = 0;
+    questions.forEach(q=>{ if(q.bias.includes(k)) count++; });
+    const raw = biasScoresRaw[k];
+    const max = count * 5;
+    biasScores[k] = Math.round((raw / max) * 100);
+  });
+  return biasScores;
+}
+
+function analyzeAndRender(){
+  // ensure all answered
+  if(answers.some(a=>a===null)){
+    alert('全ての質問に回答してください。');
+    return;
+  }
+  loadingEl.style.display = 'block';
+  setTimeout(()=>{ // simulate small delay
+    const biasScores = calcBiasScores(answers);
+    const total = answers.reduce((s,v)=>s+Number(v),0);
+    let overallLabel='';
+    if(total <= 40) overallLabel = '影響は小さめ（比較的客観的）';
+    else if(total <= 70) overallLabel = 'バランス型（柔軟に判断できる）';
+    else overallLabel = '第一印象バイアスが強め（注意推奨）';
+
+    // find top biases (>=50)
+    const top = Object.entries(biasScores).sort((a,b)=>b[1]-a[1]).slice(0,6);
+    const prominent = top.filter(([k,v])=>v>=45);
+
+    // build result UI
+    resultEl.innerHTML = '';
+    const resCard = document.createElement('div'); resCard.className='card';
+    resCard.innerHTML = `<h3>診断結果</h3>
+      <p class="muted">合計点（20問合計）： <strong>${total}</strong></p>
+      <p><strong>総合評価：</strong> ${overallLabel}</p>
+      <div style="margin-top:8px"><strong>主要バイアススコア</strong></div>`;
+
+    const grid = document.createElement('div'); grid.className='result-grid';
+    const left = document.createElement('div');
+    const biasList = document.createElement('div'); biasList.className='bias-list';
+    Object.entries(biasScores).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>{
+      const row = document.createElement('div'); row.style.marginBottom='8px';
+      const title = document.createElement('div'); title.textContent = (biasInfo[k] ? biasInfo[k].name : k) + ' — ' + v + '%';
+      const bar = document.createElement('div'); bar.className = 'score-bar'; 
+      const fill = document.createElement('div'); fill.className='score-fill'; fill.style.width = v + '%';
+      bar.appendChild(fill);
+      row.appendChild(title); row.appendChild(bar);
+      biasList.appendChild(row);
+    });
+    left.appendChild(biasList);
+    grid.appendChild(left);
+
+    const right = document.createElement('div');
+    const summary = document.createElement('div'); summary.className='card';
+    summary.innerHTML = `<strong>顕著な傾向</strong>`;
+    if(prominent.length===0){
+      summary.innerHTML += '<p class="muted">特に突出したバイアスは検出されませんでした。</p>';
+    } else {
+      const ul = document.createElement('ul');
+      prominent.forEach(([k,v])=>{
+        const li = document.createElement('li');
+        li.innerHTML = `<strong>${biasInfo[k] ? biasInfo[k].name : k}</strong> が ${v}% で顕著です。`;
+        ul.appendChild(li);
+      });
+      summary.appendChild(ul);
+    }
+    right.appendChild(summary);
+
+    // detailed advice box
+    const adviceBox = document.createElement('div'); adviceBox.className='card';
+    adviceBox.innerHTML = `<strong>改善アドバイス（詳細）</strong>`;
+    // for each prominent bias show its advice; otherwise show general tips
+    if(prominent.length>0){
+      prominent.forEach(([k,v])=>{
+        const sect = document.createElement('div'); sect.style.marginTop='8px';
+        const title = document.createElement('div'); title.innerHTML = `<strong>${biasInfo[k].name} — ${v}%</strong>`;
+        sect.appendChild(title);
+        const list = document.createElement('ul');
+        (biasInfo[k].advice || []).forEach(a=>{
+          const li = document.createElement('li'); li.textContent = a;
+          list.appendChild(li);
+        });
+        sect.appendChild(list);
+        adviceBox.appendChild(sect);
+      });
+    } else {
+      const ul = document.createElement('ul');
+      ['判断を保留する「24時間ルール」','反証検索（自分の仮説に反する証拠を必ず探す）','観察・解釈・評価を分離する習慣'].forEach(t=>{
+        const li = document.createElement('li'); li.textContent = t; ul.appendChild(li);
+      });
+      adviceBox.appendChild(ul);
+    }
+    right.appendChild(adviceBox);
+
+    grid.appendChild(right);
+    resCard.appendChild(grid);
+    resultEl.appendChild(resCard);
+
+    // Practical exercises
+    const exercises = document.createElement('div'); exercises.className='card';
+    exercises.innerHTML = `<strong>実践ワーク（今日から使える）</strong>
+      <ol>
+        <li><strong>保留メモ</strong>：初対面の印象を一文だけ書き留め、24時間後に見直して更新する。</li>
+        <li><strong>反証ワーク</strong>：相手に関する最初の仮説の反例を2つ探す。</li>
+        <li><strong>行動だけ評価</strong>：肩書きや外見を隠して（写真・肩書を伏せる）行動のみで評価する練習。</li>
+      </ol>`;
+    resultEl.appendChild(exercises);
+
+    // Exportable summary
+    const summaryCard = document.createElement('div'); summaryCard.className='card';
+    summaryCard.innerHTML = `<strong>要約（保存用）</strong>
+      <pre id="summaryPre"></pre>`;
+    const summaryObj = { total, overallLabel, biasScores, prominent: prominent.map(p=>({bias:p[0],score:p[1]})), timestamp: new Date().toISOString() };
+    summaryCard.querySelector('#summaryPre').textContent = JSON.stringify(summaryObj, null, 2);
+    resultEl.appendChild(summaryCard);
+
+    // focus to result
+    resultEl.scrollIntoView({behavior:'smooth'});
+
+    loadingEl.style.display = 'none';
+  }, 350);
+}
+
+// reset
+document.getElementById('resetBtn').onclick = ()=>{
+  if(!confirm('回答をリセットしますか？')) return;
+  answers = Array(20).fill(null);
+  renderQuestions();
+  resultEl.innerHTML = '';
+};
+
+// diagnose
+document.getElementById('diagnoseBtn').onclick = ()=>{
+  analyzeAndRender();
+};
+
+// download JSON
+document.getElementById('downloadBtn').onclick = ()=>{
+  if(resultEl.innerHTML.trim() === '') { alert('先に診断してください。'); return; }
+  // reconstruct summary
+  const biasScores = calcBiasScores(answers);
+  const total = answers.reduce((s,v)=>s+Number(v),0);
+  const payload = { answers, total, biasScores, timestamp: new Date().toISOString() };
+  const blob = new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `first-impression-20q-${new Date().toISOString()}.json`; a.click(); URL.revokeObjectURL(url);
+};
+
+// helper: calcBiasScores used earlier
+function calcBiasScores(ans){
+  const biasScoresRaw = {};
+  questions.forEach((qObj, i) => {
+    const val = Number(ans[i] || 3);
+    qObj.bias.forEach(bk => {
+      biasScoresRaw[bk] = (biasScoresRaw[bk] || 0) + val;
+    });
+  });
+  const biasScores = {};
+  Object.keys(biasScoresRaw).forEach(k => {
+    let count = 0;
+    questions.forEach(q=>{ if(q.bias.includes(k)) count++; });
+    const raw = biasScoresRaw[k];
+    const max = count * 5;
+    biasScores[k] = Math.round((raw / max) * 100);
+  });
+  return biasScores;
+}
+
+// render initially
+renderQuestions();
+</script>
+</body>
+</html>
